@@ -1,0 +1,27 @@
+// spec/agentOrchestrator/index.md, "Story: Relay sub-agent output to chat without terminal escapes"
+import { assert, describe, it } from "@effect/vitest"
+import { stripAnsi } from "../src/optimization.vibe"
+
+const E = String.fromCharCode(27)
+const BEL = String.fromCharCode(7)
+
+describe("stripAnsi removes every terminal escape sequence a relayed program can emit", () => {
+  it("strips charset designation, DECALN, reverse index and keypad modes", () => {
+    assert.strictEqual(stripAnsi(`${E}(B${E})0text`), "text")
+    assert.strictEqual(stripAnsi(`${E}#8text`), "text")
+    assert.strictEqual(stripAnsi(`a${E}Mb`), "ab")
+    assert.strictEqual(stripAnsi(`${E}=x${E}>`), "x")
+  })
+
+  it("strips the DCS, APC, PM and SOS strings with their payloads", () => {
+    assert.strictEqual(stripAnsi(`${E}Ppayload${E}\\ok`), "ok")
+    assert.strictEqual(stripAnsi(`${E}_Gpayload${E}\\ok`), "ok")
+    assert.strictEqual(stripAnsi(`${E}^payload${BEL}ok`), "ok")
+    assert.strictEqual(stripAnsi(`${E}Xpayload${E}\\ok`), "ok")
+  })
+
+  it("keeps the existing CSI and OSC handling", () => {
+    assert.strictEqual(stripAnsi(`${E}[32mgreen${E}[0m`), "green")
+    assert.strictEqual(stripAnsi(`${E}]0;title${BEL}text`), "text")
+  })
+})

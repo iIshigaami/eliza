@@ -231,6 +231,8 @@ export function buildCompactTaskDigest(task: OrchestratorTaskRecord, sessionCoun
 export function stripAnsi(text: string): string {
   const esc = String.fromCharCode(27)
   const bel = String.fromCharCode(7)
+  const isFinal = (code: number): boolean => code >= 0x30 && code <= 0x7e
+  const isIntermediate = (code: number): boolean => code >= 0x20 && code <= 0x2f
   let out = ""
   let i = 0
   while (i < text.length) {
@@ -239,15 +241,30 @@ export function stripAnsi(text: string): string {
       if (next === "[") {
         i += 2
         while (i < text.length && text.charCodeAt(i) >= 0x20 && text.charCodeAt(i) <= 0x3f) i += 1
-        if (i < text.length && text.charCodeAt(i) >= 0x40 && text.charCodeAt(i) <= 0x7e) i += 1
+        if (i < text.length && isFinal(text.charCodeAt(i))) i += 1
         continue
       }
-      if (next === "]") {
+      if (next === "]" || next === "P" || next === "_" || next === "^" || next === "X") {
+        // OSC (ESC ]) and the string sequences DCS/APC/PM/SOS run until BEL or ST (ESC \).
         i += 2
         while (i < text.length && text[i] !== bel && !(text[i] === esc && text[i + 1] === "\\")) i += 1
-        i += text[i] === bel ? 1 : 2
+        i += text[i] === bel ? 1 : text[i] === esc ? 2 : 0
         continue
       }
+      if (next !== undefined && isIntermediate(next.charCodeAt(0))) {
+        // Charset designation (ESC ( B), DECALN (ESC # 8) and other nF sequences.
+        i += 2
+        while (i < text.length && isIntermediate(text.charCodeAt(i))) i += 1
+        if (i < text.length && isFinal(text.charCodeAt(i))) i += 1
+        continue
+      }
+      if (next !== undefined && isFinal(next.charCodeAt(0))) {
+        // Two-byte escapes such as reverse index (ESC M) and keypad modes (ESC = and ESC >).
+        i += 2
+        continue
+      }
+      i += 1
+      continue
     }
     out += text[i] ?? ""
     i += 1
